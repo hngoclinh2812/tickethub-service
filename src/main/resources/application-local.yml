@@ -1,0 +1,11 @@
+# Chạy trên laptop: Postgres trong Docker (docker-compose.yml), SQS thật trên AWS.
+# Credentials AWS lấy từ ~/.aws (aws configure).
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/tickethub
+    username: ticket
+    password: ticket
+
+app:
+  # Queue riêng cho dev, KHÔNG dùng chung "orders" với môi trường AWS
+  queue: ${APP_QUEUE:orders-dev}

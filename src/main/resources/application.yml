@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: tickethub
+  profiles:
+    default: local
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  datasource:
+    hikari:
+      maximum-pool-size: 10
+  mvc:
+    problemdetails:
+      enabled: true
+  lifecycle:
+    # Khi ASG scale-in, chờ tối đa 30s để xử lý xong request/message đang dở
+    timeout-per-shutdown-phase: 30s
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:ap-southeast-1}
+      sqs:
+        # Queue phải được tạo sẵn (kèm DLQ), không để app tự tạo
+        queue-not-found-strategy: fail
+        listener:
+          # Giữ nhỏ hơn pool HikariCP: mỗi message chiếm 1 connection khi xử lý
+          max-concurrent-messages: 5
+          max-messages-per-poll: 5
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  queue: ${APP_QUEUE:orders}
+  # Để trống: tự lấy từ EC2 metadata, không có thì dùng hostname
+  instance-id: ${INSTANCE_ID:}
