@@ -1,4 +1,10 @@
-# Hạ tầng local: chỉ Postgres. SQS dùng queue thật trên AWS (orders-dev).
+# Hạ tầng + backend chạy local.
+#
+#   docker compose up -d                          # chỉ Postgres (chạy BE bằng mvnw, SQS thật orders-dev)
+#   docker compose --profile app up -d --build    # Postgres + ElasticMQ (SQS giả lập) + backend trong Docker
+#
+# Mạng "tickethub-net" do compose này tạo; compose của tickethub-fe gắn vào đó
+# để Nginx gọi được http://backend:8080. Vì vậy luôn chạy compose này TRƯỚC FE.
 services:
   postgres:
     image: postgres:17-alpine
@@ -17,6 +23,46 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+
+  # SQS giả lập, tạo sẵn orders-dev + orders-dev-dlq (xem local/elasticmq.conf)
+  elasticmq:
+    profiles: [app]
+    image: softwaremill/elasticmq-native:1.6.11
+    container_name: tickethub-elasticmq
+    ports:
+      - "9324:9324"   # SQS API
+      - "9325:9325"   # UI xem queue: http://localhost:9325
+    volumes:
+      - ./local/elasticmq.conf:/opt/elasticmq.conf:ro
+    restart: unless-stopped
+
+  backend:
+    profiles: [app]
+    build: .
+    image: tickethub-service:latest
+    container_name: tickethub-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticmq:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tickethub
+      APP_QUEUE: orders-dev
+      INSTANCE_ID: docker-backend
+      AWS_REGION: ap-southeast-1
+      # Trỏ SQS sang ElasticMQ; key giả vì ElasticMQ không kiểm tra
+      SPRING_CLOUD_AWS_SQS_ENDPOINT: http://elasticmq:9324
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+networks:
+  default:
+    name: tickethub-net
 
 volumes:
   pgdata:
