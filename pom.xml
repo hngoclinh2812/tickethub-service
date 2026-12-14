@@ -12,7 +12,7 @@
 	<artifactId>tickethub-service</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>tickethub-service</name>
-	<description>TicketHub backend: REST API + SQS producer/consumer</description>
+	<description>TicketHub order service: sự kiện, đặt vé, điều phối thanh toán / hủy / trả vé qua SQS</description>
 	<properties>
 		<java.version>21</java.version>
 	</properties>
@@ -28,6 +28,10 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-flyway</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

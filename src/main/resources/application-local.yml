@@ -1,4 +1,5 @@
-# Chạy trên laptop: Postgres trong Docker (docker-compose.yml), SQS thật trên AWS.
+# Chạy trên laptop: Postgres trong Docker (docker-compose.yml), SQS thật trên AWS
+# (hoặc ElasticMQ khi chạy bằng docker compose --profile app).
 # Credentials AWS lấy từ ~/.aws (aws configure).
 spring:
   datasource:
@@ -7,5 +8,12 @@ spring:
     password: ticket
 
 app:
-  # Queue riêng cho dev, KHÔNG dùng chung "orders" với môi trường AWS
-  queue: ${APP_QUEUE:orders-dev}
+  # Queue riêng cho dev, KHÔNG dùng chung với môi trường AWS
+  queues:
+    orders: ${APP_QUEUE:orders-dev.fifo}
+    payments: ${APP_PAYMENTS_QUEUE:payments-dev}
+    refunds: ${APP_REFUNDS_QUEUE:refunds-dev}
+    results: ${APP_RESULTS_QUEUE:order-results-dev}
+  jwt:
+    # Chỉ dùng khi dev, phải giống auth-service. Trên AWS đặt JWT_SECRET từ SSM.
+    secret: ${JWT_SECRET:local-dev-secret-change-me-0123456789abcdef}

@@ -9,7 +9,8 @@ spring:
       ddl-auto: validate
   datasource:
     hikari:
-      maximum-pool-size: 10
+      # 2 listener SQS (orders, order-results) x 5 message + request HTTP
+      maximum-pool-size: 20
   mvc:
     problemdetails:
       enabled: true
@@ -39,6 +40,16 @@ management:
         include: health,info
 
 app:
-  queue: ${APP_QUEUE:orders}
+  queues:
+    # Giữ vé: service tự gửi, tự nhận. Queue FIFO (tên bắt buộc có đuôi .fifo)
+    orders: ${APP_QUEUE:orders.fifo}
+    # Gửi sang payment-service / refund-service
+    payments: ${APP_PAYMENTS_QUEUE:payments}
+    refunds: ${APP_REFUNDS_QUEUE:refunds}
+    # Nhận kết quả từ payment-service / refund-service
+    results: ${APP_RESULTS_QUEUE:order-results}
+  jwt:
+    # Secret HS256 dùng chung với auth-service, tối thiểu 32 ký tự
+    secret: ${JWT_SECRET}
   # Để trống: tự lấy từ EC2 metadata, không có thì dùng hostname
   instance-id: ${INSTANCE_ID:}

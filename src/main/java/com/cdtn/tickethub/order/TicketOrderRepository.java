@@ -1,5 +1,6 @@
 package com.cdtn.tickethub.order;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,4 +19,6 @@ public interface TicketOrderRepository extends JpaRepository<TicketOrder, UUID> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from TicketOrder o where o.id = :id")
     Optional<TicketOrder> findByIdForUpdate(@Param("id") UUID id);
+
+    List<TicketOrder> findTop50ByUserIdOrderByCreatedAtDesc(Long userId);
 }

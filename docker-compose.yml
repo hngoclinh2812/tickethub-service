@@ -1,10 +1,21 @@
 # Hạ tầng + backend chạy local.
 #
-#   docker compose up -d                          # chỉ Postgres (chạy BE bằng mvnw, SQS thật orders-dev)
-#   docker compose --profile app up -d --build    # Postgres + ElasticMQ (SQS giả lập) + backend trong Docker
+#   docker compose up -d                          # chỉ Postgres (chạy các service bằng mvnw, SQS thật -dev)
+#   docker compose --profile app up -d --build    # Postgres + ElasticMQ (SQS giả lập) + 4 service trong Docker
+#
+# Các service khác nằm ở folder bên cạnh: ../tickethub-auth-service, ../tickethub-payment-service,
+# ../tickethub-refund-service.
 #
 # Mạng "tickethub-net" do compose này tạo; compose của tickethub-fe gắn vào đó
-# để Nginx gọi được http://backend:8080. Vì vậy luôn chạy compose này TRƯỚC FE.
+# để Nginx gọi được http://backend:8080 và http://auth:8081. Vì vậy luôn chạy compose này TRƯỚC FE.
+
+x-aws-local: &aws-local
+  AWS_REGION: ap-southeast-1
+  # Trỏ SQS sang ElasticMQ; key giả vì ElasticMQ không kiểm tra
+  SPRING_CLOUD_AWS_SQS_ENDPOINT: http://elasticmq:9324
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -24,7 +35,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # SQS giả lập, tạo sẵn orders-dev + orders-dev-dlq (xem local/elasticmq.conf)
+  # SQS giả lập, tạo sẵn các queue -dev + DLQ (xem local/elasticmq.conf)
   elasticmq:
     profiles: [app]
     image: softwaremill/elasticmq-native:1.6.11
@@ -36,6 +47,7 @@ services:
       - ./local/elasticmq.conf:/opt/elasticmq.conf:ro
     restart: unless-stopped
 
+  # Order service (sự kiện, đặt vé, điều phối thanh toán / hủy / trả vé)
   backend:
     profiles: [app]
     build: .
@@ -47,17 +59,60 @@ services:
       elasticmq:
         condition: service_started
     environment:
+      <<: *aws-local
       SPRING_PROFILES_ACTIVE: local
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tickethub
-      APP_QUEUE: orders-dev
-      INSTANCE_ID: docker-backend
-      AWS_REGION: ap-southeast-1
-      # Trỏ SQS sang ElasticMQ; key giả vì ElasticMQ không kiểm tra
-      SPRING_CLOUD_AWS_SQS_ENDPOINT: http://elasticmq:9324
-      AWS_ACCESS_KEY_ID: local
-      AWS_SECRET_ACCESS_KEY: local
+      INSTANCE_ID: docker-order
     ports:
       - "8080:8080"
+    restart: unless-stopped
+
+  auth:
+    profiles: [app]
+    build: ../tickethub-auth-service
+    image: tickethub-auth-service:latest
+    container_name: tickethub-auth-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tickethub
+      INSTANCE_ID: docker-auth
+    ports:
+      - "8081:8081"
+    restart: unless-stopped
+
+  payment:
+    profiles: [app]
+    build: ../tickethub-payment-service
+    image: tickethub-payment-service:latest
+    container_name: tickethub-payment-service
+    depends_on:
+      elasticmq:
+        condition: service_started
+    environment:
+      <<: *aws-local
+      SPRING_PROFILES_ACTIVE: local
+      INSTANCE_ID: docker-payment
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+
+  refund:
+    profiles: [app]
+    build: ../tickethub-refund-service
+    image: tickethub-refund-service:latest
+    container_name: tickethub-refund-service
+    depends_on:
+      elasticmq:
+        condition: service_started
+    environment:
+      <<: *aws-local
+      SPRING_PROFILES_ACTIVE: local
+      INSTANCE_ID: docker-refund
+    ports:
+      - "8083:8083"
     restart: unless-stopped
 
 networks:

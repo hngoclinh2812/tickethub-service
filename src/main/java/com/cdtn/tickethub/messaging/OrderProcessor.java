@@ -34,7 +34,8 @@ public class OrderProcessor {
             return;
         }
 
-        // 2. Trừ vé có điều kiện: chỉ thành công khi còn đủ vé.
+        // 2. Trừ vé có điều kiện: chỉ thành công khi còn đủ vé. Queue FIFO đã cho các đơn
+        //    cùng sự kiện chạy lần lượt; điều kiện remaining >= qty vẫn giữ làm lớp an toàn.
         int updated = events.decrementRemaining(order.getEventId(), order.getQuantity());
 
         // 3. Ghi kết quả. Commit cùng lúc với việc trừ vé.

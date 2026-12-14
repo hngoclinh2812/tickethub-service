@@ -27,6 +27,10 @@ public class TicketOrder {
     @Column(name = "event_id", nullable = false)
     private Long eventId;
 
+    /** Null với các đơn tạo trước khi có đăng nhập. */
+    @Column(name = "user_id")
+    private Long userId;
+
     @Column(name = "full_name", nullable = false)
     private String fullName;
 
@@ -38,6 +42,10 @@ public class TicketOrder {
 
     @Column(nullable = false)
     private Integer quantity;
+
+    /** Tổng tiền = giá vé × số lượng, chốt lúc tạo đơn. */
+    @Column(nullable = false)
+    private Long amount;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -61,14 +69,39 @@ public class TicketOrder {
     @Column(name = "processed_at")
     private Instant processedAt;
 
-    public static TicketOrder pending(CreateOrderRequest req, InstanceInfo instance) {
+    /** Instance payment-service đã xử lý thanh toán. */
+    @Column(name = "paid_by")
+    private String paidBy;
+
+    @Column(name = "paid_az")
+    private String paidAz;
+
+    @Column(name = "paid_at")
+    private Instant paidAt;
+
+    /** Instance refund-service đã xử lý hoàn tiền. */
+    @Column(name = "refunded_by")
+    private String refundedBy;
+
+    @Column(name = "refunded_az")
+    private String refundedAz;
+
+    @Column(name = "refunded_at")
+    private Instant refundedAt;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    public static TicketOrder pending(CreateOrderRequest req, Buyer buyer, long price, InstanceInfo instance) {
         TicketOrder o = new TicketOrder();
         o.id = UUID.randomUUID();
         o.eventId = req.eventId();
-        o.fullName = req.fullName().trim();
-        o.email = req.email().trim();
-        o.phone = req.phone().trim();
+        o.userId = buyer.userId();
+        o.fullName = buyer.fullName();
+        o.email = buyer.email();
+        o.phone = buyer.phone();
         o.quantity = req.quantity();
+        o.amount = price * req.quantity();
         o.status = OrderStatus.PENDING;
         o.createdBy = instance.id();
         o.createdAz = instance.az();
@@ -76,21 +109,88 @@ public class TicketOrder {
         return o;
     }
 
+    public boolean isOwnedBy(Long userId) {
+        return this.userId != null && this.userId.equals(userId);
+    }
+
+    // ---- Giữ vé (consumer của queue orders) ----
+
     public void confirm(InstanceInfo instance) {
-        finish(OrderStatus.CONFIRMED, instance);
+        finishReservation(OrderStatus.CONFIRMED, instance);
     }
 
     public void fail(InstanceInfo instance) {
-        finish(OrderStatus.FAILED, instance);
+        finishReservation(OrderStatus.FAILED, instance);
     }
 
-    private void finish(OrderStatus result, InstanceInfo instance) {
-        if (status != OrderStatus.PENDING) {
-            throw new IllegalStateException("Đơn " + id + " đã ở trạng thái " + status);
-        }
+    private void finishReservation(OrderStatus result, InstanceInfo instance) {
+        require(OrderStatus.PENDING);
         status = result;
         processedBy = instance.id();
         processedAz = instance.az();
         processedAt = Instant.now();
+    }
+
+    // ---- Thanh toán ----
+
+    public void startPayment() {
+        require(OrderStatus.CONFIRMED);
+        status = OrderStatus.PAYING;
+    }
+
+    /** Không gửi được yêu cầu thanh toán lên SQS: trả đơn về như cũ. */
+    public void undoStartPayment() {
+        require(OrderStatus.PAYING);
+        status = OrderStatus.CONFIRMED;
+    }
+
+    public void finishPayment(boolean success, String instanceId, String az) {
+        require(OrderStatus.PAYING);
+        if (success) {
+            status = OrderStatus.PAID;
+            paidBy = instanceId;
+            paidAz = az;
+            paidAt = Instant.now();
+        } else {
+            status = OrderStatus.CONFIRMED;
+        }
+    }
+
+    // ---- Hủy đơn chưa thanh toán ----
+
+    public void cancel() {
+        require(OrderStatus.CONFIRMED);
+        status = OrderStatus.CANCELLED;
+        cancelledAt = Instant.now();
+    }
+
+    // ---- Trả vé đã thanh toán (hoàn tiền) ----
+
+    public void startRefund() {
+        require(OrderStatus.PAID);
+        status = OrderStatus.REFUNDING;
+    }
+
+    public void undoStartRefund() {
+        require(OrderStatus.REFUNDING);
+        status = OrderStatus.PAID;
+    }
+
+    public void finishRefund(boolean success, String instanceId, String az) {
+        require(OrderStatus.REFUNDING);
+        if (success) {
+            status = OrderStatus.REFUNDED;
+            refundedBy = instanceId;
+            refundedAz = az;
+            refundedAt = Instant.now();
+        } else {
+            status = OrderStatus.PAID;
+        }
+    }
+
+    private void require(OrderStatus expected) {
+        if (status != expected) {
+            throw new IllegalStateException("Đơn " + id + " đang ở trạng thái " + status + ", cần " + expected);
+        }
     }
 }

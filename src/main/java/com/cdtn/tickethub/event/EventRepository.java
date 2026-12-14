@@ -14,4 +14,12 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Modifying
     @Query("update Event e set e.remaining = e.remaining - :qty where e.id = :id and e.remaining >= :qty")
     int decrementRemaining(@Param("id") Long id, @Param("qty") int qty);
+
+    /**
+     * Cộng lại vé khi hủy đơn hoặc hoàn tiền. Điều kiện remaining + qty <= total
+     * (cùng với CHECK trong DB) chặn việc cộng vượt tổng số vé.
+     */
+    @Modifying
+    @Query("update Event e set e.remaining = e.remaining + :qty where e.id = :id and e.remaining + :qty <= e.total")
+    int incrementRemaining(@Param("id") Long id, @Param("qty") int qty);
 }
