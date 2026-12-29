@@ -50,6 +50,7 @@ Mỗi queue có một DLQ (`<tên>-dlq`, riêng `orders` là `orders-dlq.fifo`; 
 |---|---|---|
 | GET | `/api/events` | Danh sách sự kiện (công khai) |
 | GET | `/api/events/{id}` | Một sự kiện (số vé còn lại) |
+| POST | `/api/events/reset` | Cần JWT. Đặt lại mọi sự kiện về 50/50 vé, trả danh sách sự kiện. Không đụng tới đơn đã có |
 | POST | `/api/orders` | Cần JWT. `{eventId, quantity}` → `202 {orderId, instanceId, az}` |
 | GET | `/api/orders` | Cần JWT. 50 đơn mới nhất của tôi |
 | GET | `/api/orders/{id}` | Cần JWT. Chi tiết đơn; đơn của người khác trả `404` |
@@ -72,6 +73,7 @@ Họ tên, email, SĐT của người mua lấy từ claim `name`, `email`, `pho
 4. Message chỉ được gửi **sau khi** đơn đã commit, nên consumer luôn tìm thấy đơn. Gửi lỗi thì đơn chuyển `FAILED` và API trả `503`.
 5. Xử lý lỗi ngoài ý muốn → exception → SQS giao lại sau visibility timeout; quá 3 lần thì message vào DLQ.
 6. Hủy đơn và hoàn tiền cộng lại vé bằng `UPDATE ... WHERE remaining + :qty <= total`, trong cùng transaction với việc đổi trạng thái đơn.
+7. Reset vé (`POST /api/events/reset`) tăng `events.sale_round`. Đơn ghi lại đợt bán lúc giữ vé; đơn của đợt cũ vẫn hủy / hoàn tiền được nhưng không cộng vé vào đợt mới.
 
 ## Thanh toán, hủy đơn, trả vé
 
@@ -217,7 +219,7 @@ src/main/java/com/cdtn/tickethub/
                  # ResultListener (kết quả thanh toán / hoàn tiền), Messages (JSON)
 src/main/resources/
 ├── application.yml, application-local.yml, application-aws.yml
-└── db/migration/   # V1 tạo bảng, V2 seed sự kiện, V3 thanh toán / hủy / user_id
+└── db/migration/   # V1 tạo bảng, V2 seed sự kiện, V3 thanh toán / hủy / user_id, V4 mặc định 50 vé + reset
 ```
 
 ## Việc còn lại

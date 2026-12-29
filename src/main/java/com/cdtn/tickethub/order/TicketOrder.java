@@ -51,6 +51,10 @@ public class TicketOrder {
     @Column(nullable = false)
     private OrderStatus status;
 
+    /** Đợt bán của sự kiện lúc đơn giữ được vé; null nếu chưa giữ được vé. */
+    @Column(name = "sale_round")
+    private Integer saleRound;
+
     @Column(name = "created_by", nullable = false)
     private String createdBy;
 
@@ -115,8 +119,9 @@ public class TicketOrder {
 
     // ---- Giữ vé (consumer của queue orders) ----
 
-    public void confirm(InstanceInfo instance) {
+    public void confirm(InstanceInfo instance, Integer saleRound) {
         finishReservation(OrderStatus.CONFIRMED, instance);
+        this.saleRound = saleRound;
     }
 
     public void fail(InstanceInfo instance) {

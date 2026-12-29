@@ -40,7 +40,8 @@ public class OrderProcessor {
 
         // 3. Ghi kết quả. Commit cùng lúc với việc trừ vé.
         if (updated == 1) {
-            order.confirm(instance);
+            // Dòng events đang bị khoá bởi câu UPDATE trên nên đợt bán đọc được là chính xác.
+            order.confirm(instance, events.findSaleRound(order.getEventId()));
         } else {
             order.fail(instance);
         }

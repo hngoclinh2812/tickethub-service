@@ -1,6 +1,7 @@
 package com.cdtn.tickethub.order;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.cdtn.tickethub.common.ConflictException;
@@ -88,7 +89,7 @@ public class OrderService {
             case CONFIRMED -> {
                 order.cancel();
                 returnTickets(order);
-                log.info("Đơn {} -> CANCELLED, cộng lại {} vé", id, order.getQuantity());
+                log.info("Đơn {} -> CANCELLED ({} vé)", id, order.getQuantity());
             }
             case PAID -> order.startRefund();
             default -> throw new ConflictException("Không thể hủy đơn đang ở trạng thái " + order.getStatus());
@@ -134,7 +135,11 @@ public class OrderService {
     }
 
     private void returnTickets(TicketOrder order) {
-        if (events.incrementRemaining(order.getEventId(), order.getQuantity()) != 1) {
+        if (events.incrementRemaining(order.getEventId(), order.getQuantity(), order.getSaleRound()) != 1) {
+            if (!Objects.equals(order.getSaleRound(), events.findSaleRound(order.getEventId()))) {
+                log.info("Đơn {} giữ vé trước lần reset gần nhất: không cộng lại vé", order.getId());
+                return;
+            }
             // Chỉ xảy ra nếu dữ liệu sai lệch (cộng vượt tổng vé). Rollback để không mất dấu.
             throw new IllegalStateException("Không cộng lại được vé cho đơn " + order.getId());
         }

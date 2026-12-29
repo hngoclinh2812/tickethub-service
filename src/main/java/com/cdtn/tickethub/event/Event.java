@@ -18,6 +18,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Event {
 
+    /** Số vé mặc định của mỗi sự kiện, cũng là số vé sau khi reset. */
+    public static final int DEFAULT_TICKETS = 50;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -40,4 +43,8 @@ public class Event {
     /** Chỉ thay đổi qua EventRepository.decrementRemaining (UPDATE có điều kiện). */
     @Column(nullable = false)
     private Integer remaining;
+
+    /** Đợt bán, tăng 1 mỗi lần reset vé. Chỉ thay đổi qua EventRepository.resetAll. */
+    @Column(name = "sale_round", nullable = false)
+    private Integer saleRound;
 }

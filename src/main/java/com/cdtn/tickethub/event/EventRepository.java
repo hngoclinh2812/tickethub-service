@@ -17,9 +17,19 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     /**
      * Cộng lại vé khi hủy đơn hoặc hoàn tiền. Điều kiện remaining + qty <= total
-     * (cùng với CHECK trong DB) chặn việc cộng vượt tổng số vé.
+     * (cùng với CHECK trong DB) chặn việc cộng vượt tổng số vé. Vé giữ ở đợt bán trước
+     * lần reset gần nhất không được cộng lại (trả 0).
      */
     @Modifying
-    @Query("update Event e set e.remaining = e.remaining + :qty where e.id = :id and e.remaining + :qty <= e.total")
-    int incrementRemaining(@Param("id") Long id, @Param("qty") int qty);
+    @Query("update Event e set e.remaining = e.remaining + :qty "
+            + "where e.id = :id and e.saleRound = :round and e.remaining + :qty <= e.total")
+    int incrementRemaining(@Param("id") Long id, @Param("qty") int qty, @Param("round") Integer round);
+
+    @Query("select e.saleRound from Event e where e.id = :id")
+    Integer findSaleRound(@Param("id") Long id);
+
+    /** Đặt lại số vé của mọi sự kiện và mở đợt bán mới. */
+    @Modifying
+    @Query("update Event e set e.total = :tickets, e.remaining = :tickets, e.saleRound = e.saleRound + 1")
+    int resetAll(@Param("tickets") int tickets);
 }
